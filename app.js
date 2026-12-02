@@ -205,7 +205,7 @@ function route() {
   else if (kind === 'project' && n) lightbox(slug, (parseInt(n, 10) || 1) - 1);
   else if (kind === 'project') project(slug);
   else if (p === 'pretty' || p === 'memory') viewer(p);
-  else if (p === 'about') app.innerHTML = `<h1 class="${C.title}">about me</h1><p class="${C.copy}">${escapeHTML(data.about || 'Biography coming soon.')}</p>`;
+  else if (p === 'about') fetch('./data/about.html').then(r => r.text()).then(html => { app.innerHTML = `<h1 class="${C.title}">about me</h1>` + html; });
   else empty('Page not found.');
   if (back) window.scrollTo(0, gridScroll);
 }
