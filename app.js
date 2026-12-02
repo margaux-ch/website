@@ -201,7 +201,8 @@ function route() {
   document.querySelector('.menu-toggle').setAttribute('aria-expanded', 'false');
 
   if (!p) home();
-  else if (['photos', 'videos', 'projects'].includes(p)) grid(p);
+  else if (p === 'videos') fetch('./data/videos.html').then(r => r.text()).then(html => { app.innerHTML = `<h1 class="${C.title}">videos</h1>` + html; });
+  else if (['photos', 'projects'].includes(p)) grid(p);
   else if (kind === 'project' && n) lightbox(slug, (parseInt(n, 10) || 1) - 1);
   else if (kind === 'project') project(slug);
   else if (p === 'pretty' || p === 'memory') viewer(p);
