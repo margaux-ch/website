@@ -87,7 +87,10 @@ function randomItem(arr) {
 const empty = message => { app.innerHTML = `<div class="${C.empty}">${escapeHTML(message)}</div>`; };
 
 function home() {
-  return empty('website in construction');
+  /* temporary "in construction" homepage; delete this block to bring back the random photo */
+  const wip = { src: './images/homepage0.jpg', w: 2400, h: 1605 };
+  app.innerHTML = `<section class="${C.stage}"><p class="${C.title} text-center">${escapeHTML('website in construction, thank you for your patience <3')}</p><div class="${C.frame}"><div class="${C.fitBox}">${image(wip, C.fitImg, 'hero')}</div></div></section>`;
+  return fitStage();
   const item = randomItem(data.home);
   if (!item) return empty('The homepage image collection is not connected yet.');
   const img = image(item, C.fitImg, 'hero') + (item.project ? `<span class="${C.hoverLabel}">view project ↗</span>` : '');
