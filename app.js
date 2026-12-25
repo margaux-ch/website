@@ -210,7 +210,7 @@ function route() {
   else if (kind === 'project' && n) lightbox(slug, (parseInt(n, 10) || 1) - 1);
   else if (kind === 'project') project(slug);
   else if (p === 'pretty' || p === 'memory') viewer(p);
-  else if (p === 'about') fetch('./data/about.html').then(r => r.text()).then(html => { app.innerHTML = `<h1 class="${C.title}">about me</h1>` + html; });
+  else if (p === 'about') fetch('./data/about.html').then(r => r.text()).then(html => { app.innerHTML = html; });
   else if (kind === 'work' && slug) fetch(`./data/work/${slug}.html`).then(r => r.ok ? r.text() : Promise.reject()).then(html => { app.innerHTML = html; }).catch(() => empty('Page not found.'));
   else if (p === 'work') fetch('./data/work.html').then(r => r.text()).then(html => { app.innerHTML = html; });
   else empty('Page not found.');
