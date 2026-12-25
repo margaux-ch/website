@@ -88,7 +88,7 @@ const empty = message => { app.innerHTML = `<div class="${C.empty}">${escapeHTML
 
 function home() {
   /* temporary "in construction" homepage; delete this block to bring back the random photo */
-  const wip = { src: './images/homepage0.jpg', w: 2400, h: 1605 };
+  const wip = { src: './images/homepage0.webp', w: 1600, h: 1070 };
   app.innerHTML = `<section class="${C.stage}"><p class="${C.title} text-center">${escapeHTML('website in construction, thank you for your patience <3')}</p><div class="${C.frame}"><div class="${C.fitBox}">${image(wip, C.fitImg, 'hero')}</div></div></section>`;
   return fitStage();
   const item = randomItem(data.home);
