@@ -199,7 +199,7 @@ function route() {
   window.scrollTo(0, back ? gridScroll : 0);
 
   const section = kind === 'project'
-    ? ['photos', 'videos', 'projects'].find(k => (data[k] || []).some(x => x.slug === slug)) || '' : p;
+    ? ['photos', 'videos', 'projects'].find(k => (data[k] || []).some(x => x.slug === slug)) || '' : kind;
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#/' + section ? 'page' : 'false'));
   document.querySelector('nav').dataset.open = 'false';
   document.querySelector('.menu-toggle').setAttribute('aria-expanded', 'false');
@@ -211,6 +211,8 @@ function route() {
   else if (kind === 'project') project(slug);
   else if (p === 'pretty' || p === 'memory') viewer(p);
   else if (p === 'about') fetch('./data/about.html').then(r => r.text()).then(html => { app.innerHTML = `<h1 class="${C.title}">about me</h1>` + html; });
+  else if (kind === 'work' && slug) fetch(`./data/work/${slug}.html`).then(r => r.ok ? r.text() : Promise.reject()).then(html => { app.innerHTML = html; }).catch(() => empty('Page not found.'));
+  else if (p === 'work') fetch('./data/work.html').then(r => r.text()).then(html => { app.innerHTML = html; });
   else empty('Page not found.');
   if (back) window.scrollTo(0, gridScroll);
 }
