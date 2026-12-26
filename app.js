@@ -87,10 +87,8 @@ function randomItem(arr) {
 const empty = message => { app.innerHTML = `<div class="${C.empty}">${escapeHTML(message)}</div>`; };
 
 function home() {
-  /* temporary "in construction" homepage; delete this block to bring back the random photo */
-  const wip = { src: './images/homepage0.webp', w: 1600, h: 1070 };
-  app.innerHTML = `<section class="${C.stage}"><p class="${C.title} text-center">${escapeHTML('website in construction, thank you for your patience <3')}</p><div class="${C.frame}"><div class="${C.fitBox}">${image(wip, C.fitImg, 'hero')}</div></div></section>`;
-  return fitStage();
+  /* the photo and the text are in data/home.html; the random photo code below is not used for now */
+  return fetch('./data/home.html').then(r => r.text()).then(html => { if (!path()) app.innerHTML = html; });
   const item = randomItem(data.home);
   if (!item) return empty('The homepage image collection is not connected yet.');
   const img = image(item, C.fitImg, 'hero') + (item.project ? `<span class="${C.hoverLabel}">view project ↗</span>` : '');
@@ -194,7 +192,7 @@ function route() {
   const back = lastRoute.startsWith('box:') && now === 'grid:' + lastRoute.slice(4);
   lastRoute = now;
 
-  document.body.dataset.fit = String(!p || p === 'pretty' || p === 'memory' || !!isBox);
+  document.body.dataset.fit = String(p === 'pretty' || p === 'memory' || !!isBox);
   document.body.dataset.page = p ? 'inner' : 'home';
   window.scrollTo(0, back ? gridScroll : 0);
 
