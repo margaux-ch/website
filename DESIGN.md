@@ -35,7 +35,7 @@ tailwindcss -i src/input.css -o style.css --minify
 
 - `data-page="home"`: name in full ink, nav in ink-2. The photo is the content.
 - `data-page="inner"`: name and nav fade to ink-3; the **current section is the only nav item in ink + underlined**; the page title is the largest text. Hover restores full ink.
-- `data-fit="true"` (homepage, carousels, viewer): the page never scrolls; the image scales to the space between header, caption and footer. Otherwise the page scrolls only when content is taller than the screen.
+- `data-fit="true"` (carousels, viewer): the page never scrolls; the image scales to the space between header, caption and footer. Otherwise the page scrolls only when content is taller than the screen.
 - Footer is sticky at the bottom of the window.
 - Mobile first: `md:` (768px) switches to the desktop layout.
 
