@@ -6,12 +6,14 @@ Only run on a repository/branch intended for publishing. The output is public.
 import json
 import os
 import re
+from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
+PHOTOS = ROOT / 'images' / 'photos'   # small copies made for the journal
 API = 'https://api.are.na/v3'
 CHANNELS = {
     'home': 'website-home-bcopro9yvre',
@@ -46,6 +48,17 @@ def contents(slug):
     if response.get('meta', {}).get('has_more_pages'):
         print(f'WARNING: {slug} has more than 100 items; only first page published')
     return response.get('data', [])
+
+
+def all_contents(slug):
+    """Every item of a channel, page by page."""
+    items, page = [], 1
+    while page:
+        response = get(f'/channels/{quote(slug)}/contents?per=100&sort=position_asc&page={page}')
+        items += response.get('data', [])
+        meta = response.get('meta', {})
+        page = (meta.get('next_page') or page + 1) if meta.get('has_more_pages') else None
+    return items
 
 
 def plain(value):
@@ -108,6 +121,139 @@ def clean_title(title):
     return '' if junk else title
 
 
+# ---- Photo journal: one Are.na block = one post ----
+
+MONTHS = {name: number for number, names in enumerate([
+    'january janvier jan janv', 'february fevrier février feb fev fév', 'march mars mar', 'april avril apr avr',
+    'may mai', 'june juin jun', 'july juillet jul juil', 'august aout août aug', 'september septembre sep sept',
+    'october octobre oct', 'november novembre nov', 'december decembre décembre dec déc'], 1) for name in names.split()}
+SEP = r'[ ._:/-]'
+MINE = re.compile(r'margaux|chalan[cç]on', re.I)   # a © line with this name is not repeated on the site: it is in the footer
+FAMILY = re.compile(r'^\s*(feelings?|[ée]motions?|place|lieu)\s*:\s*(.+)$', re.I)   # a tag channel named 'feeling: calm'
+ARCHIVE_NAME = re.compile(r'^[A-Z]+\d+-(.+)-(\d{1,4}[A-Z]?)$', re.I)   # C003-BEY-MARS-2017-1: film, place, month, year, frame
+# The place codes of the photo names, and the place shown on the site.
+PLACES = {code: place for place, codes in {
+    'lebanon': ['bey', 'lb', 'lbn', 'camp1', 'camp2', 'saida', 'sour', 'trb', 'thw'],
+    'france': ['paris', 'lb paris', 'normandie'],
+    'corsica': ['corse'],
+    'sicily': ['plm', 'zng', 'tpn', 'fvg', 'lvz', 'mtm', 'msl'],
+    'greece': ['ath'],
+    'UAE': ['expired'],
+}.items() for code in codes}
+
+
+def real_date(year, month, day):
+    """'2026-08-29', or '' when that day does not exist or is in the future."""
+    year = int(year) + (2000 if len(str(year)) == 2 else 0)
+    try:
+        found = date(year, int(month), int(day))
+    except ValueError:
+        return ''
+    return found.isoformat() if 1900 <= year and found <= date.today() else ''
+
+
+def find_date(name):
+    """The date written in a name: a day, a month or only a year. '' when there is none."""
+    m = re.search(rf'(?<!\d)(\d{{4}}){SEP}(\d{{1,2}}){SEP}(\d{{1,2}})(?!\d)', name)      # 2026-08-29
+    found = m and real_date(*m.groups())
+    if not found:
+        m = re.search(rf'(?<!\d)(\d{{1,2}}){SEP}(\d{{1,2}}){SEP}(\d{{4}}|\d{{2}})(?!\d)', name)   # 29/08/26
+        found = m and real_date(m[3], m[2], m[1])
+    if not found:
+        m = re.search(rf'(?<!\w)([^\W\d_]+){SEP}+((?:19|20)\d\d)(?!\d)', name)               # mai 2015
+        found = m and m[1].lower() in MONTHS and f'{m[2]}-{MONTHS[m[1].lower()]:02d}'
+    if not found:
+        m = re.search(r'(?<!\d)((?:19|20)\d\d)$', name)                                      # beirut, 2019
+        found = m and m[1]
+    return found or ''
+
+
+def read_name(name):
+    """The title is the photo's name exactly as Margaux wrote it, only without '.jpg' and '_web'.
+    The date inside it is read to sort the posts: 'C001-LB-PARIS-MAI-2015-4.jpg' -> '2015-05', frame 4."""
+    name = re.sub(r'\.(jpe?g|png|gif|webp|heic|tiff?)$', '', (name or '').strip(), flags=re.I)
+    name = re.sub(r'_web$', '', name, flags=re.I)   # added by prepare.py to the compressed copies
+    archive = ARCHIVE_NAME.match(name)
+    day = find_date(archive[1] if archive else name)
+    places = []
+    if archive:   # 'SOUR-PLM-JUN-2018' -> lebanon and sicily, 'LA-ROCHELLE-MAI-2015' -> 'la rochelle'
+        words = [w for w in re.split(r'[ ._-]+', archive[1].lower()) if not w.isdigit()]
+        while words and words[-1] in MONTHS:   # there can be two: APR-JUN-2019
+            words.pop()
+        whole = ' '.join(words)
+        known = [PLACES[w] for w in ([whole] if whole in PLACES else words) if w in PLACES]
+        places = list(dict.fromkeys(known)) or [whole] * bool(whole)
+    return {'title': name, 'date': day, 'places': places, 'frame': int(re.match(r'\d+', archive[2])[0]) if archive else 0}
+
+
+def read_tag(title):
+    """The column and the word of a tag channel: 'feeling: calm' -> ('feelings', 'calm'), 'sea' -> ('tags', 'sea')."""
+    m = FAMILY.match(title)
+    if not m:
+        return 'tags', title.strip().lower()
+    return 'place' if m[1].lower() in ('place', 'lieu') else 'feelings', m[2].strip().lower()
+
+
+def own_copy(block):
+    """Make the site's own small copy of a photo, once. Returns its address and size."""
+    from PIL import Image
+    from light_copy import light_copy
+    target = PHOTOS / f"{int(block['id'])}.webp"
+    if target.exists():
+        with Image.open(target) as im:
+            size = im.size
+    else:
+        img = block.get('image') or {}
+        source = url_from(img.get('large')) or url_from(img)
+        with urlopen(Request(source, headers={'User-Agent': 'MargauxPortfolioSync/0.1'}), timeout=60) as res:
+            size = light_copy(res.read(), target)
+    return {'src': f'./images/photos/{target.name}', 'w': size[0], 'h': size[1]}
+
+
+def journal():
+    """Posts of the photos channel, newest first. A channel placed inside it is a tag:
+    a photo gets the tag when it is in both channels ('feeling: calm' is a feeling, 'sea' a subject). Photos only in a tag channel are NOT published."""
+    items = all_contents(CHANNELS['photos'])
+    tags = {}
+    for child in filter(channel_item, items):
+        family, word = read_tag(child.get('title') or child['slug'])
+        for block in all_contents(child['slug']):
+            tags.setdefault(block.get('id'), []).append((family, word))
+    posts = []
+    for block in items:
+        photo = picture(block)
+        if not photo:
+            continue
+        added = (block.get('connection') or {}).get('connected_at') or block.get('created_at') or ''
+        name = read_name(block.get('title'))
+        own = {family: sorted({w for f, w in tags.get(block['id'], []) if f == family}) for family in ('feelings', 'tags', 'place')}
+        # The © line that ends a description is for Are.na. The site shows it only when it credits someone else.
+        words, _, last = photo['caption'].strip().rpartition('\n')
+        words, credit = (words.strip(), last.strip()) if last.strip().startswith('©') else (photo['caption'], '')
+        posts.append({
+            'id': block['id'],
+            'title': name['title'],
+            'date': name['date'] or added[:10],   # no date in the name: the day it was added
+            'dated': bool(name['date']),          # the title already says the date
+            'frame': name['frame'],
+            'text': words,
+            'feelings': own['feelings'],
+            'tags': own['tags'],
+            'places': own['place'] or name['places'],   # a 'place: ...' channel wins over the name
+            'copyright': '' if MINE.search(credit) else credit,
+            'alt': photo['alt'],
+            **own_copy(block),   # never the Are.na address
+        })
+    # A photo removed from the channel is removed from the site too.
+    keep = {f"{p['id']}.webp" for p in posts}
+    for old in PHOTOS.glob('*.webp'):
+        if old.name not in keep:
+            old.unlink()
+    posts.sort(key=lambda p: (p['date'], p['frame'], p['id']), reverse=True)
+    print('photos', len(posts), 'posts')
+    return posts
+
+
 def credit_for(block):
     """Attribution for images added by someone other than the site owner."""
     user = block.get('user') or {}
@@ -150,11 +296,10 @@ def projects_in(parent, kind):
 
 
 def main():
-    photos = projects_in(CHANNELS['photos'], 'photos')
+    photos = journal()
     projects = projects_in(CHANNELS['projects'], 'projects')
-    all_projects = photos + projects
     ownership = {}
-    for project in all_projects:
+    for project in projects:
         for image in project['images']:
             ownership.setdefault(image['block_id'], project['slug'])
     home = []
@@ -176,7 +321,7 @@ def main():
         'about': '',
         'instagram': '',  # Set only after Instagram profile URL is confirmed
     }
-    # Images are deliberately referenced by CDN URL, not downloaded or re-hosted.
+    # Journal photos are the site's own small copies. The other sections still use Are.na addresses.
     # Check image permissions, CDN accessibility, and hotlink behavior before publication.
     target = ROOT / 'data' / 'content.json'
     target.parent.mkdir(exist_ok=True)

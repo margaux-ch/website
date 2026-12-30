@@ -20,7 +20,7 @@
 }
 
 /* Text styles: one name per role, usable with variants (hover:type-ui, md:type-title ...) */
-@utility type-title { @apply text-2xl leading-tight tracking-tight font-normal text-ink; }
+@utility type-title { @apply text-lg leading-tight font-normal text-ink; }
 @utility type-body  { @apply text-sm leading-relaxed text-ink-2; }
 @utility type-ui    { @apply text-sm leading-snug text-ink-3; }
 @utility type-meta  { @apply text-xs leading-normal text-ink-2; }
