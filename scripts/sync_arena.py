@@ -16,9 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PHOTOS = ROOT / 'images' / 'photos'   # small copies made for the journal
 API = 'https://api.are.na/v3'
 CHANNELS = {
-    'home': 'website-home-bcopro9yvre',
     'photos': 'website-photography-tebfw1mo95i',
-    'projects': 'website-projects-ptf6x2dvqsc',
     'pretty': 'belles-choses',
     'memory': 'memory-triggers-sluo8qbvjka',
 }
@@ -26,6 +24,10 @@ OWNER_SLUG = 'mx-ch'
 TOKEN = os.environ.get('ARENA_TOKEN')
 if not TOKEN:
     raise SystemExit('Missing ARENA_TOKEN GitHub Actions secret')
+
+
+class ChannelNotFound(SystemExit):
+    """The channel was deleted, renamed, or this token cannot see it."""
 
 
 def get(path):
@@ -39,7 +41,8 @@ def get(path):
             return json.load(res)
     except HTTPError as err:
         # Show Are.na's own explanation instead of a bare "400 Bad Request".
-        raise SystemExit(f'Are.na API error {err.code} for {path}: {err.read().decode(errors="replace")[:500]}')
+        error = ChannelNotFound if err.code == 404 else SystemExit
+        raise error(f'Are.na API error {err.code} for {path}: {err.read().decode(errors="replace")[:500]}')
 
 
 def contents(slug):
@@ -273,60 +276,28 @@ def channel_item(item):
     return item.get('type') == 'Channel' and bool(item.get('slug'))
 
 
-def projects_in(parent, kind):
-    projects = []
-    for child in contents(parent):
-        if not channel_item(child):
-            continue
-        slug = child['slug']
-        gallery = [x for b in contents(slug) if (x := picture(b))]
-        # Numbered blocks ("1", "2 sea"...) come first in that order; the rest keep Are.na order.
-        gallery.sort(key=lambda x: (x['order'] is None, x['order'] or 0))
-        if not gallery:
-            print('WARNING: no images in project', slug)
-        projects.append({
-            'slug': slug,
-            'title': child.get('title') or slug,
-            'description': plain(child.get('description')),
-            'cover': gallery[0] if gallery else {},
-            'images': gallery,
-        })
-    print(kind, len(projects), 'projects')
-    return projects
+def section(name, before):
+    """The images of a channel. If the channel is gone, the site keeps what it had and the sync goes on."""
+    try:
+        return [x for b in contents(CHANNELS[name]) if (x := picture(b))]
+    except ChannelNotFound:
+        print(f"::warning::The Are.na channel '{CHANNELS[name]}' ({name}) was not found. The site keeps the last version.")
+        return before.get(name, [])
 
 
 def main():
-    photos = journal()
-    projects = projects_in(CHANNELS['projects'], 'projects')
-    ownership = {}
-    for project in projects:
-        for image in project['images']:
-            ownership.setdefault(image['block_id'], project['slug'])
-    home = []
-    for block in contents(CHANNELS['home']):
-        image = picture(block)
-        if image:
-            if image['block_id'] in ownership:
-                image['project'] = ownership[image['block_id']]
-            else:
-                print('WARNING: homepage image has no linked project:', image['block_id'])
-            home.append(image)
+    target = ROOT / 'data' / 'content.json'
+    before = json.loads(target.read_text()) if target.exists() else {}
     data = {
-        'home': home,
-        'photos': photos,
-        'videos': [],  # Waiting for a WEBSITE — VIDEOS channel
-        'projects': projects,
-        'pretty': [x for b in contents(CHANNELS['pretty']) if (x := picture(b))],
-        'memory': [x for b in contents(CHANNELS['memory']) if (x := picture(b))],
-        'about': '',
-        'instagram': '',  # Set only after Instagram profile URL is confirmed
+        'photos': journal(),   # stops here if the photos channel is not found: nothing is erased
+        'pretty': section('pretty', before),
+        'memory': section('memory', before),
     }
     # Journal photos are the site's own small copies. The other sections still use Are.na addresses.
     # Check image permissions, CDN accessibility, and hotlink behavior before publication.
-    target = ROOT / 'data' / 'content.json'
     target.parent.mkdir(exist_ok=True)
     target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-    print('Wrote', target, 'with', len(home), 'homepage images')
+    print('Wrote', target)
 
 
 if __name__ == '__main__':
